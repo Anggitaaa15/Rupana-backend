@@ -209,53 +209,85 @@ export class OrdersController {
     // GET ALL ORDER (ADMIN & CUSTOMER)
     static async getAllOrders(req: AuthRequest, res: Response) {
         try {
-
-            if(!req.user) {
+            if (!req.user) {
                 return res.status(401).json({
                     success: false,
                     message: "Silakan login terlebih dahulu"
-                })
+                });
             }
 
-            const { userId, role } = req.user
+            const { userId, role } = req.user;
 
             let orders;
 
             // Customer melihat pesanannya
             if (role === "CUSTOMER") {
                 orders = await db
-                    .select()
+                    .select({
+                        id: ordersTable.id,
+                        orderType: ordersTable.orderType,
+                        status: ordersTable.status,
+                        deliveryMethod: ordersTable.deliveryMethod,
+                        shippingAddress: ordersTable.shippingAddress,
+                        totalPrice: ordersTable.totalPrice,
+                        estimatedDays: ordersTable.estimatedDays,
+                        createdAt: ordersTable.createdAt,
+                        updatedAt: ordersTable.updatedAt,
+                        furnitureName: orderDetailsTable.furnitureName,
+                        quantity: orderDetailsTable.quantity,
+                    })
                     .from(ordersTable)
+                    .leftJoin(
+                        orderDetailsTable,
+                        eq(ordersTable.id, orderDetailsTable.orderId)
+                    )
                     .where(eq(ordersTable.userId, userId))
                     .orderBy(desc(ordersTable.createdAt));
 
             } else if (role === "ADMIN") {
                 // Admin melihat semua pesanan
                 orders = await db
-                .select()
-                .from(ordersTable)
-                .orderBy(desc(ordersTable.createdAt))
+                    .select({
+                        id: ordersTable.id,
+                        userId: ordersTable.userId,
+                        orderType: ordersTable.orderType,
+                        status: ordersTable.status,
+                        deliveryMethod: ordersTable.deliveryMethod,
+                        shippingAddress: ordersTable.shippingAddress,
+                        totalPrice: ordersTable.totalPrice,
+                        estimatedDays: ordersTable.estimatedDays,
+                        createdAt: ordersTable.createdAt,
+                        updatedAt: ordersTable.updatedAt,
+                        furnitureName: orderDetailsTable.furnitureName,
+                        quantity: orderDetailsTable.quantity,
+                    })
+                    .from(ordersTable)
+                    .leftJoin(
+                        orderDetailsTable,
+                        eq(ordersTable.id, orderDetailsTable.orderId)
+                    )
+                    .orderBy(desc(ordersTable.createdAt));
 
             } else {
                 return res.status(403).json({
                     success: false,
-                    message: "Anda tidak memmiliki akses untuk melihat pesanan"
-                })
+                    message: "Anda tidak memiliki akses untuk melihat pesanan"
+                });
             }
 
             return res.status(200).json({
                 success: true,
                 message: "Berhasil mengambil daftar pesanan",
                 data: orders,
-            })
+            });
 
         } catch (error) {
-            console.error("Get All oerder error: ", error)
+            console.error("Get All Order error:", error);
 
             return res.status(500).json({
                 success: false,
                 message: "Terjadi kesalahan saat mengambil daftar pesanan"
-            })
+            });
         }
     }
 

@@ -20,6 +20,11 @@ export const updateProfileSchema = z.object({
         .max(20, "Nomor telepon maksimal 20 karakter")
         .nullable()
         .optional(),
+
+    address: z
+        .string()
+        .nullable()
+        .optional(),
 }).refine(
     (data) => Object.values(data).some((value) => value !== undefined),
     {

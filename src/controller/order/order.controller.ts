@@ -318,9 +318,11 @@ export class OrdersController {
         }
     }
 
+    
     // GET ORDER BY ID
     static async getOrdersById(req: AuthRequest, res: Response) {
         try {
+            // 1. Memastikan pengguna sudah login
             if (!req.user) {
                 return res.status(401).json({
                     success: false,
@@ -328,6 +330,7 @@ export class OrdersController {
                 });
             }
 
+            // 2. Mengambil dan memvalidasi ID pesanan
             const id = Number(req.params.id);
 
             if (!Number.isInteger(id) || id <= 0) {
@@ -339,6 +342,7 @@ export class OrdersController {
 
             const { userId, role } = req.user;
 
+            // 3. Mengambil data pesanan
             const [orders] = await db
                 .select()
                 .from(ordersTable)
@@ -352,6 +356,7 @@ export class OrdersController {
                 });
             }
 
+            // 4. Memeriksa hak akses CUSTOMER
             if (role === "CUSTOMER" && orders.userId !== userId) {
                 return res.status(403).json({
                     success: false,
@@ -359,6 +364,7 @@ export class OrdersController {
                 });
             }
 
+            // 5. Memeriksa role pengguna
             if (role !== "CUSTOMER" && role !== "ADMIN") {
                 return res.status(403).json({
                     success: false,
@@ -366,17 +372,31 @@ export class OrdersController {
                 });
             }
 
+            // 6. Mengambil detail pesanan beserta foto produk
             const details = await db
-                .select()
+                .select({
+                    detail: orderDetailsTable,
+                    productImageUrl: productsTable.imageUrl,
+                })
                 .from(orderDetailsTable)
+                .leftJoin(
+                    productsTable,
+                    eq(orderDetailsTable.productId, productsTable.id)
+                )
                 .where(eq(orderDetailsTable.orderId, id));
 
+            const detailsWithImage = details.map((item) => ({
+                ...item.detail,
+                productImageUrl: item.productImageUrl,
+            }));
+
+            // 7. Mengirim respons
             return res.status(200).json({
                 success: true,
                 message: "Berhasil mengambil detail pesanan",
                 data: {
                     orders,
-                    details,
+                    details: detailsWithImage,
                 },
             });
 

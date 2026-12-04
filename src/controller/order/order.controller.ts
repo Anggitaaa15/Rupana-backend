@@ -2,7 +2,7 @@
 import { Response } from "express";
 import { desc, eq } from "drizzle-orm";
 import { db } from "../../config/db";
-import { ordersTable, orderDetailsTable, productsTable, categoriesTable,} from "../../config/schema";
+import { ordersTable, orderDetailsTable, productsTable, categoriesTable, usersTable, } from "../../config/schema";
 import { AuthRequest } from "../../middleware/auth.middleware";
 import { createOrderSchema } from "../../validations/order.validation";
 import { uploadToCloudinary, deleteFromCloudinary,} from "../../service/cloudinary.service";
@@ -253,6 +253,9 @@ export class OrdersController {
                 orders = await db
                     .select({
                         id: ordersTable.id,
+                        userId: ordersTable.userId,
+                        customerName: usersTable.username,
+                        customerProfileImage: usersTable.profileImage,
                         orderType: ordersTable.orderType,
                         status: ordersTable.status,
                         deliveryMethod: ordersTable.deliveryMethod,
@@ -261,6 +264,7 @@ export class OrdersController {
                         estimatedDays: ordersTable.estimatedDays,
                         createdAt: ordersTable.createdAt,
                         updatedAt: ordersTable.updatedAt,
+                        categoryName: categoriesTable.name,
                         furnitureName: orderDetailsTable.furnitureName,
                         quantity: orderDetailsTable.quantity,
                     })
@@ -268,6 +272,14 @@ export class OrdersController {
                     .leftJoin(
                         orderDetailsTable,
                         eq(ordersTable.id, orderDetailsTable.orderId)
+                    )
+                    .leftJoin(
+                        usersTable,
+                        eq(ordersTable.userId, usersTable.id)
+                    )
+                    .leftJoin(
+                        categoriesTable,
+                        eq(orderDetailsTable.categoryId, categoriesTable.id)
                     )
                     .where(eq(ordersTable.userId, userId))
                     .orderBy(desc(ordersTable.createdAt));
@@ -277,6 +289,8 @@ export class OrdersController {
                     .select({
                         id: ordersTable.id,
                         userId: ordersTable.userId,
+                        customerName: usersTable.username,
+                        customerProfileImage: usersTable.profileImage,
                         orderType: ordersTable.orderType,
                         status: ordersTable.status,
                         deliveryMethod: ordersTable.deliveryMethod,
@@ -285,6 +299,7 @@ export class OrdersController {
                         estimatedDays: ordersTable.estimatedDays,
                         createdAt: ordersTable.createdAt,
                         updatedAt: ordersTable.updatedAt,
+                        categoryName: categoriesTable.name,
                         furnitureName: orderDetailsTable.furnitureName,
                         quantity: orderDetailsTable.quantity,
                     })
@@ -292,6 +307,14 @@ export class OrdersController {
                     .leftJoin(
                         orderDetailsTable,
                         eq(ordersTable.id, orderDetailsTable.orderId)
+                    )
+                    .leftJoin(
+                        usersTable,
+                        eq(ordersTable.userId, usersTable.id)
+                    )
+                    .leftJoin(
+                        categoriesTable,
+                        eq(orderDetailsTable.categoryId, categoriesTable.id)
                     )
                     .orderBy(desc(ordersTable.createdAt));
 
@@ -317,7 +340,6 @@ export class OrdersController {
             });
         }
     }
-
     
     // GET ORDER BY ID
     static async getOrdersById(req: AuthRequest, res: Response) {

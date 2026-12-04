@@ -1,3 +1,4 @@
+
 import { z } from "zod";
 
 // Mengubah input kosong menjadi undefined
@@ -11,6 +12,7 @@ const optionalNumber = z.preprocess(
     },
     z.coerce.number().int().positive().optional()
 );
+
 const optionalText = z.string().trim().optional();
 
 export const createOrderSchema = z.object({
@@ -20,8 +22,6 @@ export const createOrderSchema = z.object({
 
     shippingAddress: optionalText,
 
-    // CUSTOM wajib mengisi nama furniture.
-    // CATALOG mengambil nama dari produk.
     furnitureName: z.string().trim().optional(),
 
     productId: optionalNumber,
@@ -37,13 +37,13 @@ export const createOrderSchema = z.object({
     color: optionalText,
 
     quantity: z.coerce.number({
-    error: "Jumlah wajib diisi",
+        error: "Jumlah wajib diisi",
     })
         .int("Jumlah harus berupa bilangan bulat")
         .positive("Jumlah minimal 1"),
 
     notes: optionalText,
-    
+
 }).superRefine((data, ctx) => {
 
     // Alamat wajib jika menggunakan DELIVERY
@@ -79,14 +79,6 @@ export const createOrderSchema = z.object({
 
     // Validasi CUSTOM
     if (data.orderType === "CUSTOM") {
-        if (data.productId) {
-            ctx.addIssue({
-                code: "custom",
-                path: ["productId"],
-                message: "Pesanan custom tidak menggunakan produk katalog",
-            });
-        }
-
         if (!data.furnitureName?.trim()) {
             ctx.addIssue({
                 code: "custom",

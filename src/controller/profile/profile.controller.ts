@@ -65,7 +65,7 @@ export class ProfileController {
         });
       }
 
-      const { username, email, phone } = validatedData.data;
+      const { username, email, phone, address } = validatedData.data;
 
       // CHECK EMAIL
       if (email) {
@@ -88,6 +88,7 @@ export class ProfileController {
           username,
           email,
           phone,
+          address,
         })
         .where(eq(usersTable.id, userId))
         .returning({

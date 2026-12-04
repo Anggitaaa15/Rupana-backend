@@ -1,3 +1,4 @@
+
 import { z } from "zod";
 
 // CREATE PRODUCT
@@ -11,13 +12,17 @@ export const createProductSchema = z.object({
         .max(150, "Nama furniture maksimal 150 karakter"),
 
     description: z.string()
-    .min(1, "Deskripsi produk wajib diisi"),
+        .min(1, "Deskripsi produk wajib diisi"),
 
     basePrice: z.coerce.number()
         .int("Harga harus berupa bilangan bulat")
         .positive("Harga harus lebih dari 0"),
 
     defaultMaterial: z.string().optional(),
+
+    finishing: z.string().optional(),
+
+    color: z.string().optional(),
 
     width: z.coerce.number()
         .int()
@@ -57,6 +62,10 @@ export const updateProductSchema = z.object({
         .optional(),
 
     defaultMaterial: z.string().optional(),
+
+    finishing: z.string().optional(),
+
+    color: z.string().optional(),
 
     width: z.coerce.number()
         .int()

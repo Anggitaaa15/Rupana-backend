@@ -1,10 +1,11 @@
+
 import { Response } from "express";
 import { desc, eq } from "drizzle-orm";
 import { db } from "../../config/db";
 import { ordersTable, orderDetailsTable, productsTable, categoriesTable,} from "../../config/schema";
 import { AuthRequest } from "../../middleware/auth.middleware";
 import { createOrderSchema } from "../../validations/order.validation";
-import { uploadToCloudinary, deleteFromCloudinary } from "../../service/cloudinary.service";
+import { uploadToCloudinary, deleteFromCloudinary,} from "../../service/cloudinary.service";
 import { updateOrderSchema } from "../../validations/update-orders.validation";
 
 export class OrdersController {
@@ -14,7 +15,6 @@ export class OrdersController {
         let uploadedPublicId: string | null = null;
 
         try {
-            // 1. Memastikan customer sudah login
             if (!req.user) {
                 return res.status(401).json({
                     success: false,
@@ -24,7 +24,6 @@ export class OrdersController {
 
             const userId = req.user.userId;
 
-            // 2. Validasi input menggunakan Zod
             const validation = createOrderSchema.safeParse(req.body);
 
             if (!validation.success) {
@@ -37,8 +36,13 @@ export class OrdersController {
 
             const data = validation.data;
 
-            // 3. Memastikan gambar CUSTOM diunggah
-            if (data.orderType === "CUSTOM" && !req.file) {
+            // CUSTOM tanpa productId wajib mengunggah foto referensi.
+            // CUSTOM dengan productId berasal dari Catalog.
+            if (
+                data.orderType === "CUSTOM" &&
+                !data.productId &&
+                !req.file
+            ) {
                 return res.status(400).json({
                     success: false,
                     message: "Gambar referensi furniture wajib diunggah",
@@ -56,7 +60,7 @@ export class OrdersController {
             let material: string | null = data.material ?? null;
             let isSizeCustomized = false;
 
-            // 4. Mengambil data produk jika jenis CATALOG
+            // CATALOG
             if (data.orderType === "CATALOG") {
                 const [product] = await db
                     .select()
@@ -82,21 +86,44 @@ export class OrdersController {
                 categoryId = product.categoryId;
                 furnitureName = product.name;
 
-                // Menggunakan ukuran default produk jika tidak diubah
                 width = data.width ?? product.width;
                 height = data.height ?? product.height;
                 length = data.length ?? product.length;
 
-                // Menggunakan material default produk jika tidak diubah
                 material = data.material ?? product.defaultMaterial;
 
-                // Mengecek apakah ukuran diubah customer
                 isSizeCustomized =
                     (data.width !== undefined && data.width !== product.width) ||
                     (data.height !== undefined && data.height !== product.height) ||
                     (data.length !== undefined && data.length !== product.length);
+
             } else {
-                // 5. Mengambil kategori jika jenis CUSTOM
+                // CUSTOM
+                // Jika ada productId, berarti CUSTOM berasal dari Catalog.
+                if (data.productId) {
+                    const [product] = await db
+                        .select()
+                        .from(productsTable)
+                        .where(eq(productsTable.id, data.productId))
+                        .limit(1);
+
+                    if (!product) {
+                        return res.status(404).json({
+                            success: false,
+                            message: "Produk tidak ditemukan",
+                        });
+                    }
+
+                    if (!product.isAvailable) {
+                        return res.status(400).json({
+                            success: false,
+                            message: "Produk sedang tidak tersedia",
+                        });
+                    }
+
+                    productId = product.id;
+                }
+
                 const [category] = await db
                     .select()
                     .from(categoriesTable)
@@ -114,10 +141,14 @@ export class OrdersController {
                 categoryId = category.id;
             }
 
-            // 6. Upload gambar referensi CUSTOM ke Cloudinary
+            // Upload foto referensi hanya untuk CUSTOM biasa.
             let referenceImageUrl: string | null = null;
 
-            if (data.orderType === "CUSTOM" && req.file) {
+            if (
+                data.orderType === "CUSTOM" &&
+                !data.productId &&
+                req.file
+            ) {
                 const uploaded = await uploadToCloudinary(
                     req.file.buffer,
                     "rupana/order-references"
@@ -127,7 +158,7 @@ export class OrdersController {
                 uploadedPublicId = uploaded.public_id;
             }
 
-            // 7. Simpan order dan detail dalam satu transaksi
+            // Simpan order dan detail dalam satu transaksi
             const result = await db.transaction(async (tx) => {
 
                 const [newOrder] = await tx
@@ -176,7 +207,6 @@ export class OrdersController {
                 };
             });
 
-            // 8. Mengirim respons berhasil
             return res.status(201).json({
                 success: true,
                 message: "Pesanan berhasil dibuat dan menunggu pemeriksaan admin",
@@ -185,7 +215,6 @@ export class OrdersController {
 
         } catch (error) {
 
-            // Menghapus gambar jika penyimpanan database gagal
             if (uploadedPublicId) {
                 try {
                     await deleteFromCloudinary(uploadedPublicId);
@@ -212,7 +241,7 @@ export class OrdersController {
             if (!req.user) {
                 return res.status(401).json({
                     success: false,
-                    message: "Silakan login terlebih dahulu"
+                    message: "Silakan login terlebih dahulu",
                 });
             }
 
@@ -220,7 +249,6 @@ export class OrdersController {
 
             let orders;
 
-            // Customer melihat pesanannya
             if (role === "CUSTOMER") {
                 orders = await db
                     .select({
@@ -245,7 +273,6 @@ export class OrdersController {
                     .orderBy(desc(ordersTable.createdAt));
 
             } else if (role === "ADMIN") {
-                // Admin melihat semua pesanan
                 orders = await db
                     .select({
                         id: ordersTable.id,
@@ -271,7 +298,7 @@ export class OrdersController {
             } else {
                 return res.status(403).json({
                     success: false,
-                    message: "Anda tidak memiliki akses untuk melihat pesanan"
+                    message: "Anda tidak memiliki akses untuk melihat pesanan",
                 });
             }
 
@@ -286,7 +313,7 @@ export class OrdersController {
 
             return res.status(500).json({
                 success: false,
-                message: "Terjadi kesalahan saat mengambil daftar pesanan"
+                message: "Terjadi kesalahan saat mengambil daftar pesanan",
             });
         }
     }
@@ -294,7 +321,6 @@ export class OrdersController {
     // GET ORDER BY ID
     static async getOrdersById(req: AuthRequest, res: Response) {
         try {
-            // 1. Memastikan pengguna sudah login
             if (!req.user) {
                 return res.status(401).json({
                     success: false,
@@ -302,7 +328,6 @@ export class OrdersController {
                 });
             }
 
-            // 2. Mengambil dan memvalidasi ID pesanan
             const id = Number(req.params.id);
 
             if (!Number.isInteger(id) || id <= 0) {
@@ -314,7 +339,6 @@ export class OrdersController {
 
             const { userId, role } = req.user;
 
-            // 3. Mengambil data pesanan
             const [orders] = await db
                 .select()
                 .from(ordersTable)
@@ -328,7 +352,6 @@ export class OrdersController {
                 });
             }
 
-            // 4. Memeriksa hak akses CUSTOMER
             if (role === "CUSTOMER" && orders.userId !== userId) {
                 return res.status(403).json({
                     success: false,
@@ -336,7 +359,6 @@ export class OrdersController {
                 });
             }
 
-            // 5. Memeriksa role pengguna
             if (role !== "CUSTOMER" && role !== "ADMIN") {
                 return res.status(403).json({
                     success: false,
@@ -344,13 +366,11 @@ export class OrdersController {
                 });
             }
 
-            // 6. Mengambil detail pesanan
             const details = await db
                 .select()
                 .from(orderDetailsTable)
                 .where(eq(orderDetailsTable.orderId, id));
 
-            // 7. Mengirim respons
             return res.status(200).json({
                 success: true,
                 message: "Berhasil mengambil detail pesanan",
@@ -373,7 +393,6 @@ export class OrdersController {
     // UPDATE ORDER (ADMIN)
     static async updateOrders(req: AuthRequest, res: Response) {
         try {
-            // 1. Memastikan pengguna sudah login
             if (!req.user) {
                 return res.status(401).json({
                     success: false,
@@ -381,7 +400,6 @@ export class OrdersController {
                 });
             }
 
-            // 2. Memastikan hanya ADMIN yang bisa memperbarui pesanan
             if (req.user.role !== "ADMIN") {
                 return res.status(403).json({
                     success: false,
@@ -389,7 +407,6 @@ export class OrdersController {
                 });
             }
 
-            // 3. Validasi ID pesanan
             const id = Number(req.params.id);
 
             if (!Number.isInteger(id) || id <= 0) {
@@ -399,7 +416,6 @@ export class OrdersController {
                 });
             }
 
-            // 4. Validasi input
             const validation = updateOrderSchema.safeParse(req.body);
 
             if (!validation.success) {
@@ -412,7 +428,6 @@ export class OrdersController {
 
             const data = validation.data;
 
-            // 5. Memeriksa apakah pesanan tersedia
             const [order] = await db
                 .select()
                 .from(ordersTable)
@@ -426,7 +441,6 @@ export class OrdersController {
                 });
             }
 
-            // 6. Memastikan pesanan masih menunggu pemeriksaan
             if (order.status !== "PENDING_REVIEW") {
                 return res.status(400).json({
                     success: false,
@@ -434,7 +448,6 @@ export class OrdersController {
                 });
             }
 
-            // Jika admin menolak pesanan
             if (data.status === "REJECTED") {
                 const [rejectedOrder] = await db
                     .update(ordersTable)
@@ -453,7 +466,6 @@ export class OrdersController {
                 });
             }
 
-            // 7. Mengambil detail pesanan
             const details = await db
                 .select()
                 .from(orderDetailsTable)
@@ -466,10 +478,8 @@ export class OrdersController {
                 });
             }
 
-            // 8. Memperbarui harga dan total pesanan
             const result = await db.transaction(async (tx) => {
 
-                // Saat ini setiap order dibuat dengan satu detail
                 const detail = details[0];
 
                 const [updatedDetail] = await tx
@@ -501,7 +511,6 @@ export class OrdersController {
                 };
             });
 
-            // 9. Mengirim respons berhasil
             return res.status(200).json({
                 success: true,
                 message: "Pesanan berhasil diperiksa dan menunggu pembayaran",
@@ -517,5 +526,4 @@ export class OrdersController {
             });
         }
     }
-
 }

@@ -114,7 +114,7 @@ export class PaymentController {
       let amount = 0;
 
       if (paymentType === "DP") {
-        amount = Math.ceil(Number(order.totalPrice) * 0.5);
+        amount = Math.ceil(Number(order.totalPrice) * 0.2);
       }
 
       if (paymentType === "FULL") {

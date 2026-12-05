@@ -50,6 +50,13 @@
       "when": 1795451345995,
       "tag": "0006_perfect_zombie",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796406640201,
+      "tag": "0007_common_blue_blade",
+      "breakpoints": true
     }
   ]
 }

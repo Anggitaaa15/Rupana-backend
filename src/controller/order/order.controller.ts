@@ -2,10 +2,20 @@
 import { Response } from "express";
 import { desc, eq } from "drizzle-orm";
 import { db } from "../../config/db";
-import { ordersTable, orderDetailsTable, productsTable, categoriesTable, usersTable, paymentsTable, } from "../../config/schema";
+import {
+    ordersTable,
+    orderDetailsTable,
+    productsTable,
+    categoriesTable,
+    usersTable,
+    paymentsTable,
+} from "../../config/schema";
 import { AuthRequest } from "../../middleware/auth.middleware";
 import { createOrderSchema } from "../../validations/order.validation";
-import { uploadToCloudinary, deleteFromCloudinary,} from "../../service/cloudinary.service";
+import {
+    uploadToCloudinary,
+    deleteFromCloudinary,
+} from "../../service/cloudinary.service";
 import { updateOrderSchema } from "../../validations/update-orders.validation";
 
 export class OrdersController {
@@ -235,7 +245,7 @@ export class OrdersController {
         }
     }
 
-    // GET ALL ORDER (ADMIN & CUSTOMER)
+    // GET ALL ORDER
     static async getAllOrders(req: AuthRequest, res: Response) {
         try {
             if (!req.user) {
@@ -284,8 +294,8 @@ export class OrdersController {
                     .where(eq(ordersTable.userId, userId))
                     .orderBy(desc(ordersTable.createdAt));
 
-            } else if (role === "ADMIN") {
-                orders = await db
+            } else if (role === "ADMIN" || role === "CRAFTSMAN") {
+                const query = db
                     .select({
                         id: ordersTable.id,
                         userId: ordersTable.userId,
@@ -315,13 +325,22 @@ export class OrdersController {
                     .leftJoin(
                         categoriesTable,
                         eq(orderDetailsTable.categoryId, categoriesTable.id)
-                    )
-                    .orderBy(desc(ordersTable.createdAt));
+                    );
+
+                if (role === "CRAFTSMAN") {
+                    orders = await query
+                        .where(eq(ordersTable.status, "IN_PRODUCTION"))
+                        .orderBy(desc(ordersTable.createdAt));
+                } else {
+                    orders = await query.orderBy(
+                        desc(ordersTable.createdAt)
+                    );
+                }
 
             } else {
                 return res.status(403).json({
                     success: false,
-                    message: "Anda tidak memiliki akses untuk melihat pesanan",
+                    message: "Anda tidak memiliki akses",
                 });
             }
 
@@ -340,9 +359,7 @@ export class OrdersController {
             });
         }
     }
-    
-    // GET ORDER BY ID
-    
+
     // GET ORDER BY ID
     static async getOrdersById(req: AuthRequest, res: Response) {
         try {
@@ -386,7 +403,22 @@ export class OrdersController {
                 });
             }
 
-            if (role !== "CUSTOMER" && role !== "ADMIN") {
+            // Memeriksa hak akses CRAFTSMAN
+            if (
+                role === "CRAFTSMAN" &&
+                orders.status !== "IN_PRODUCTION"
+            ) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Pesanan ini belum atau tidak sedang dalam produksi",
+                });
+            }
+
+            if (
+                role !== "CUSTOMER" &&
+                role !== "ADMIN" &&
+                role !== "CRAFTSMAN"
+            ) {
                 return res.status(403).json({
                     success: false,
                     message: "Kamu tidak memiliki akses untuk melihat pesanan",

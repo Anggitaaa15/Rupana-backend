@@ -1,5 +1,5 @@
 import { Response } from "express";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { db } from "../../config/db";
 import { ordersTable, orderDetailsTable, productsTable, categoriesTable, usersTable, paymentsTable } from "../../config/schema";
 import { AuthRequest } from "../../middleware/auth.middleware";
@@ -330,7 +330,13 @@ export class OrdersController {
 
                 if (role === "CRAFTSMAN") {
                     orders = await query
-                        .where(eq(ordersTable.status, "IN_PRODUCTION"))
+                        .where(
+                            inArray(ordersTable.status, [
+                                "DP_PAID",
+                                "PAID",
+                                "IN_PRODUCTION",
+                            ])
+                        )
                         .orderBy(desc(ordersTable.createdAt));
                 } else {
                     orders = await query.orderBy(
@@ -407,7 +413,7 @@ export class OrdersController {
             // Memeriksa hak akses CRAFTSMAN
             if (
                 role === "CRAFTSMAN" &&
-                orders.status !== "IN_PRODUCTION"
+                !["DP_PAID", "PAID", "IN_PRODUCTION"].includes(orders.status)
             ) {
                 return res.status(403).json({
                     success: false,

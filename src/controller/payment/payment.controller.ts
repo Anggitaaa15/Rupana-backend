@@ -390,12 +390,12 @@ export class PaymentController {
         });
       }
 
-      // Memastikan pesanan milik customer yang login
-      if (order.userId !== userId) {
-        return res.status(403).json({
-          success: false,
-          message: "Kamu tidak memiliki akses ke pesanan ini",
-        });
+      // Memastikan customer hanya mengakses pesanan miliknya
+      if (req.user?.role === "CUSTOMER" && order.userId !== userId) {
+          return res.status(403).json({
+              success: false,
+              message: "Kamu tidak memiliki akses ke pesanan ini",
+          });
       }
 
       // Mengambil riwayat pembayaran berdasarkan pesanan

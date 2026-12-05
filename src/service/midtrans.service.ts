@@ -50,3 +50,38 @@ export const createSnapTransaction = async (
         redirectUrl: data.redirect_url,
     };
 };
+
+// Mengambil status transaksi dari Midtrans
+export const getMidtransTransactionStatus = async (
+    orderId: string
+) => {
+    const auth = Buffer
+        .from(`${midtransConfig.serverKey}:`)
+        .toString("base64");
+
+    const statusBaseUrl = midtransConfig.baseUrl
+        .replace("app.", "api.");
+
+    const response = await fetch(
+        `${statusBaseUrl}/v2/${encodeURIComponent(orderId)}/status`,
+        {
+            method: "GET",
+            headers: {
+                Accept: "application/json",
+                "Content-Type": "application/json",
+                Authorization: `Basic ${auth}`,
+            },
+        }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error(
+            data.status_message ||
+            "Gagal mengambil status transaksi Midtrans"
+        );
+    }
+
+    return data;
+};

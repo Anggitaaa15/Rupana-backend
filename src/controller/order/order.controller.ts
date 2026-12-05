@@ -1,21 +1,10 @@
-
 import { Response } from "express";
 import { desc, eq } from "drizzle-orm";
 import { db } from "../../config/db";
-import {
-    ordersTable,
-    orderDetailsTable,
-    productsTable,
-    categoriesTable,
-    usersTable,
-    paymentsTable,
-} from "../../config/schema";
+import { ordersTable, orderDetailsTable, productsTable, categoriesTable, usersTable, paymentsTable } from "../../config/schema";
 import { AuthRequest } from "../../middleware/auth.middleware";
 import { createOrderSchema } from "../../validations/order.validation";
-import {
-    uploadToCloudinary,
-    deleteFromCloudinary,
-} from "../../service/cloudinary.service";
+import { uploadToCloudinary, deleteFromCloudinary,} from "../../service/cloudinary.service";
 import { updateOrderSchema } from "../../validations/update-orders.validation";
 
 export class OrdersController {
@@ -277,6 +266,8 @@ export class OrdersController {
                         categoryName: categoriesTable.name,
                         furnitureName: orderDetailsTable.furnitureName,
                         quantity: orderDetailsTable.quantity,
+                        productImageUrl: productsTable.imageUrl,
+                        referenceImageUrl: orderDetailsTable.referenceImageUrl,
                     })
                     .from(ordersTable)
                     .leftJoin(
@@ -290,6 +281,10 @@ export class OrdersController {
                     .leftJoin(
                         categoriesTable,
                         eq(orderDetailsTable.categoryId, categoriesTable.id)
+                    )
+                    .leftJoin(
+                        productsTable,
+                        eq(orderDetailsTable.productId, productsTable.id)
                     )
                     .where(eq(ordersTable.userId, userId))
                     .orderBy(desc(ordersTable.createdAt));
@@ -312,6 +307,8 @@ export class OrdersController {
                         categoryName: categoriesTable.name,
                         furnitureName: orderDetailsTable.furnitureName,
                         quantity: orderDetailsTable.quantity,
+                        productImageUrl: productsTable.imageUrl,
+                        referenceImageUrl: orderDetailsTable.referenceImageUrl,
                     })
                     .from(ordersTable)
                     .leftJoin(
@@ -325,6 +322,10 @@ export class OrdersController {
                     .leftJoin(
                         categoriesTable,
                         eq(orderDetailsTable.categoryId, categoriesTable.id)
+                    )
+                    .leftJoin(
+                        productsTable,
+                        eq(orderDetailsTable.productId, productsTable.id)
                     );
 
                 if (role === "CRAFTSMAN") {

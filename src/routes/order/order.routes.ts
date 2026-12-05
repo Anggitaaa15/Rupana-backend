@@ -8,7 +8,7 @@ const router = Router();
 
 router.post("/", authenticate, authorize("CUSTOMER"), uploadSingleImage, OrdersController.createOrders);
 router.get("/", authenticate, authorize("CUSTOMER", "ADMIN", "CRAFTSMAN"), OrdersController.getAllOrders);
-router.get("/:id", authenticate, authorize("CUSTOMER", "ADMIN"), OrdersController.getOrdersById);
+router.get("/:id", authenticate, authorize("CUSTOMER", "ADMIN", "CRAFTSMAN"), OrdersController.getOrdersById);
 router.put("/:id", authenticate, authorize("ADMIN"), OrdersController.updateOrders);
 
 export default router;

@@ -2,7 +2,7 @@
 import { Response } from "express";
 import { desc, eq } from "drizzle-orm";
 import { db } from "../../config/db";
-import { ordersTable, orderDetailsTable, productsTable, categoriesTable, usersTable, } from "../../config/schema";
+import { ordersTable, orderDetailsTable, productsTable, categoriesTable, usersTable, paymentsTable, } from "../../config/schema";
 import { AuthRequest } from "../../middleware/auth.middleware";
 import { createOrderSchema } from "../../validations/order.validation";
 import { uploadToCloudinary, deleteFromCloudinary,} from "../../service/cloudinary.service";
@@ -342,9 +342,10 @@ export class OrdersController {
     }
     
     // GET ORDER BY ID
+    
+    // GET ORDER BY ID
     static async getOrdersById(req: AuthRequest, res: Response) {
         try {
-            // 1. Memastikan pengguna sudah login
             if (!req.user) {
                 return res.status(401).json({
                     success: false,
@@ -352,7 +353,6 @@ export class OrdersController {
                 });
             }
 
-            // 2. Mengambil dan memvalidasi ID pesanan
             const id = Number(req.params.id);
 
             if (!Number.isInteger(id) || id <= 0) {
@@ -364,7 +364,7 @@ export class OrdersController {
 
             const { userId, role } = req.user;
 
-            // 3. Mengambil data pesanan
+            // Mengambil data pesanan
             const [orders] = await db
                 .select()
                 .from(ordersTable)
@@ -378,7 +378,7 @@ export class OrdersController {
                 });
             }
 
-            // 4. Memeriksa hak akses CUSTOMER
+            // Memeriksa hak akses CUSTOMER
             if (role === "CUSTOMER" && orders.userId !== userId) {
                 return res.status(403).json({
                     success: false,
@@ -386,7 +386,6 @@ export class OrdersController {
                 });
             }
 
-            // 5. Memeriksa role pengguna
             if (role !== "CUSTOMER" && role !== "ADMIN") {
                 return res.status(403).json({
                     success: false,
@@ -394,7 +393,19 @@ export class OrdersController {
                 });
             }
 
-            // 6. Mengambil detail pesanan beserta foto produk
+            // Mengambil informasi customer
+            const [customer] = await db
+                .select({
+                    username: usersTable.username,
+                    phone: usersTable.phone,
+                    address: usersTable.address,
+                    profileImage: usersTable.profileImage,
+                })
+                .from(usersTable)
+                .where(eq(usersTable.id, orders.userId))
+                .limit(1);
+
+            // Mengambil detail pesanan beserta foto produk
             const details = await db
                 .select({
                     detail: orderDetailsTable,
@@ -412,13 +423,20 @@ export class OrdersController {
                 productImageUrl: item.productImageUrl,
             }));
 
-            // 7. Mengirim respons
+            // Mengambil data pembayaran
+            const payments = await db
+                .select()
+                .from(paymentsTable)
+                .where(eq(paymentsTable.orderId, id));
+
             return res.status(200).json({
                 success: true,
                 message: "Berhasil mengambil detail pesanan",
                 data: {
                     orders,
+                    customer: customer ?? null,
                     details: detailsWithImage,
+                    payments,
                 },
             });
 

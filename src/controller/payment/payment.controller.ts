@@ -355,6 +355,116 @@ export class PaymentController {
     }
   }
 
+
+  static async syncPaymentStatus(req: AuthRequest, res: Response) {
+    try {
+      const orderId = Number(req.params.orderId);
+
+      if (!Number.isInteger(orderId) || orderId <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: "ID pesanan tidak valid",
+        });
+      }
+
+      // Mencari pembayaran terbaru
+      const [payment] = await db
+        .select()
+        .from(paymentsTable)
+        .where(eq(paymentsTable.orderId, orderId))
+        .orderBy(desc(paymentsTable.createdAt))
+        .limit(1);
+
+      if (!payment) {
+        return res.status(404).json({
+          success: false,
+          message: "Data pembayaran tidak ditemukan",
+        });
+      }
+
+      // Mengambil status transaksi langsung dari Midtrans
+      const transaction = await getMidtransTransactionStatus(
+        payment.midtransOrderId
+      );
+
+      // Memastikan nominal transaksi sesuai
+      if (Number(transaction.gross_amount) !== Number(payment.amount)) {
+        return res.status(400).json({
+          success: false,
+          message: "Nominal pembayaran tidak sesuai",
+        });
+      }
+
+      const transactionStatus = transaction.transaction_status;
+
+      // Memproses pembayaran yang berhasil
+      if (
+        transactionStatus === "settlement" ||
+        (transactionStatus === "capture" &&
+          transaction.fraud_status === "accept")
+      ) {
+        await db.transaction(async (tx) => {
+          await tx
+            .update(paymentsTable)
+            .set({
+              status: "SETTLEMENT",
+              paidAt: payment.paidAt || new Date(),
+            })
+            .where(eq(paymentsTable.id, payment.id));
+
+          const [order] = await tx
+            .select()
+            .from(ordersTable)
+            .where(eq(ordersTable.id, orderId))
+            .limit(1);
+
+          if (order && ["WAITING_PAYMENT", "DP_PAID"].includes(order.status)) {
+            const nextStatus =
+              payment.paymentType === "DP" ? "DP_PAID" : "PAID";
+
+            if (
+              order.status !== "PAID" &&
+              (payment.paymentType !== "DP" ||
+                order.status === "WAITING_PAYMENT")
+            ) {
+              await tx
+                .update(ordersTable)
+                .set({ status: nextStatus })
+                .where(eq(ordersTable.id, orderId));
+            }
+          }
+        });
+      } else if (transactionStatus === "expire") {
+        await db
+          .update(paymentsTable)
+          .set({ status: "EXPIRE" })
+          .where(
+            and(
+              eq(paymentsTable.id, payment.id),
+              eq(paymentsTable.status, "PENDING")
+            )
+          );
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: "Status pembayaran berhasil diperiksa",
+        data: {
+          orderId,
+          midtransOrderId: payment.midtransOrderId,
+          midtransStatus: transactionStatus,
+        },
+      });
+    } catch (error) {
+      console.error("Sync Payment Status Error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Gagal menyinkronkan status pembayaran",
+      });
+    }
+  }
+
   static async getPaymentsByOrder(req: AuthRequest, res: Response) {
     try {
       const userId = req.user?.userId;

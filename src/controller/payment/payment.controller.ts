@@ -4,7 +4,7 @@ import { createPaymentSchema } from "../../validations/payment.validation";
 import { db } from "../../config/db";
 import { and, desc, eq, sum } from "drizzle-orm";
 import { ordersTable, paymentsTable, usersTable } from "../../config/schema";
-import { createSnapTransaction } from "../../service/midtrans.service";
+import { createSnapTransaction,  getMidtransTransactionStatus } from "../../service/midtrans.service";
 import { verifyMidtransSignature } from "../../service/midtrans-webhook.service";
 
 export class PaymentController {

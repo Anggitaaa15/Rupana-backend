@@ -1,5 +1,5 @@
 import { Response } from "express";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "../../config/db";
 import { ordersTable, orderDetailsTable, productsTable, categoriesTable, usersTable, paymentsTable } from "../../config/schema";
 import { AuthRequest } from "../../middleware/auth.middleware";
@@ -485,6 +485,97 @@ export class OrdersController {
             return res.status(500).json({
                 success: false,
                 message: "Terjadi kesalahan saat mengambil detail pesanan",
+            });
+        }
+    }
+
+    // CONFIRM ORDER RECEIVED (CUSTOMER)
+    static async confirmOrderReceived(req: AuthRequest, res: Response) {
+        try {
+            if (!req.user) {
+                return res.status(401).json({
+                    success: false,
+                    message: "Silakan login terlebih dahulu",
+                });
+            }
+
+            if (req.user.role !== "CUSTOMER") {
+                return res.status(403).json({
+                    success: false,
+                    message: "Hanya customer yang dapat mengonfirmasi penerimaan pesanan",
+                });
+            }
+
+            const id = Number(req.params.id);
+
+            if (!Number.isInteger(id) || id <= 0) {
+                return res.status(400).json({
+                    success: false,
+                    message: "ID pesanan tidak valid",
+                });
+            }
+
+            const [order] = await db
+                .select()
+                .from(ordersTable)
+                .where(eq(ordersTable.id, id))
+                .limit(1);
+
+            if (!order) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Pesanan tidak ditemukan",
+                });
+            }
+
+            if (order.userId !== req.user.userId) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Kamu tidak memiliki akses ke pesanan ini",
+                });
+            }
+
+            if (order.status !== "READY_TO_SHIP") {
+                return res.status(400).json({
+                    success: false,
+                    message: "Pesanan belum siap untuk dikonfirmasi",
+                });
+            }
+
+            const [completedOrder] = await db
+                .update(ordersTable)
+                .set({
+                    status: "COMPLETED",
+                    updatedAt: new Date(),
+                })
+                .where(
+                    and(
+                        eq(ordersTable.id, id),
+                        eq(ordersTable.userId, req.user.userId),
+                        eq(ordersTable.status, "READY_TO_SHIP")
+                    )
+                )
+                .returning();
+
+            if (!completedOrder) {
+                return res.status(409).json({
+                    success: false,
+                    message: "Status pesanan sudah berubah. Silakan muat ulang",
+                });
+            }
+
+            return res.status(200).json({
+                success: true,
+                message: "Pesanan berhasil dikonfirmasi telah diterima",
+                data: completedOrder,
+            });
+
+        } catch (error) {
+            console.error("Confirm order received error:", error);
+
+            return res.status(500).json({
+                success: false,
+                message: "Terjadi kesalahan saat mengonfirmasi penerimaan pesanan",
             });
         }
     }

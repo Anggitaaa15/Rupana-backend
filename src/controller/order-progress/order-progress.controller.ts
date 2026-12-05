@@ -1,10 +1,14 @@
+
 import { Response } from "express";
 import { eq } from "drizzle-orm";
 import { db } from "../../config/db";
 import { orderProgressTable, ordersTable } from "../../config/schema";
 import { AuthRequest } from "../../middleware/auth.middleware";
 import { createOrderProgressSchema } from "../../validations/order-progress.validation";
-import { deleteFromCloudinary, uploadToCloudinary } from "../../service/cloudinary.service";
+import {
+    deleteFromCloudinary,
+    uploadToCloudinary,
+} from "../../service/cloudinary.service";
 
 export class OrderProgressController {
 
@@ -13,18 +17,22 @@ export class OrderProgressController {
         let uploadedPublicId: string | null = null;
 
         try {
-            // Mengambil ID pengrajin dari token
-            const userId = req.user?.userId;
-
-            // Mengambil ID pesanan dari URL
-            const orderId = Number(req.params.orderId);
-
-            if (!userId) {
+            if (!req.user) {
                 return res.status(401).json({
                     success: false,
                     message: "Sesi login tidak valid",
                 });
             }
+
+            if (req.user.role !== "CRAFTSMAN") {
+                return res.status(403).json({
+                    success: false,
+                    message: "Hanya pengrajin yang dapat memperbarui progres",
+                });
+            }
+
+            const userId = req.user.userId;
+            const orderId = Number(req.params.orderId);
 
             if (!Number.isSafeInteger(orderId) || orderId <= 0) {
                 return res.status(400).json({
@@ -151,20 +159,19 @@ export class OrderProgressController {
         }
     }
 
-
     // Melihat riwayat progres pesanan
     static async getProgressByOrder(req: AuthRequest, res: Response) {
         try {
-            const userId = req.user?.userId;
-            const role = req.user?.role;
-            const orderId = Number(req.params.orderId);
-
-            if (!userId) {
+            if (!req.user) {
                 return res.status(401).json({
                     success: false,
                     message: "Sesi login tidak valid",
                 });
             }
+
+            const userId = req.user.userId;
+            const role = req.user.role;
+            const orderId = Number(req.params.orderId);
 
             if (!Number.isSafeInteger(orderId) || orderId <= 0) {
                 return res.status(400).json({
@@ -192,6 +199,17 @@ export class OrderProgressController {
                 return res.status(403).json({
                     success: false,
                     message: "Kamu tidak memiliki akses ke pesanan ini",
+                });
+            }
+
+            if (
+                role !== "CUSTOMER" &&
+                role !== "ADMIN" &&
+                role !== "CRAFTSMAN"
+            ) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Kamu tidak memiliki akses",
                 });
             }
 

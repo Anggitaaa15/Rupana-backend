@@ -151,6 +151,7 @@ export const paymentsTable = pgTable("payments", {
         .default("PENDING")
         .notNull(),
     snapUrl: text("snap_url"),
+    snapToken: text("snap_token"),
     paidAt: timestamp("paid_at"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
 });

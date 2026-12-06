@@ -57,6 +57,13 @@
       "when": 1796406640201,
       "tag": "0007_common_blue_blade",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796545120471,
+      "tag": "0008_fixed_orphan",
+      "breakpoints": true
     }
   ]
 }

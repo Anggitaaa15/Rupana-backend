@@ -1,0 +1,1 @@
+ALTER TABLE "payments" ADD COLUMN "snap_token" text;

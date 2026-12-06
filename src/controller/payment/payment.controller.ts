@@ -90,25 +90,39 @@ export class PaymentController {
         });
       }
 
-      // Memeriksa apakah masih ada transaksi yang menunggu pembayaran
-      const [pendingPayment] = await db
-        .select()
-        .from(paymentsTable)
-        .where(
-          and(
-            eq(paymentsTable.orderId, orderId),
-            eq(paymentsTable.status, "PENDING"),
-          ),
-        )
-        .limit(1);
+      // Memeriksa transaksi yang masih menunggu pembayaran
+const [pendingPayment] = await db
+  .select()
+  .from(paymentsTable)
+  .where(
+    and(
+      eq(paymentsTable.orderId, orderId),
+      eq(paymentsTable.status, "PENDING"),
+      eq(paymentsTable.paymentType, paymentType),
+    ),
+  )
+  .orderBy(desc(paymentsTable.createdAt))
+  .limit(1);
 
-      // Mencegah pembuatan transaksi pembayaran ganda
-      if (pendingPayment) {
-        return res.status(400).json({
-          success: false,
-          message: "Masih ada pembayaran yang menunggu penyelesaian",
-        });
-      }
+  // Menggunakan kembali transaksi yang masih menunggu pembayaran
+  if (pendingPayment) {
+    if (!pendingPayment.snapToken) {
+      return res.status(400).json({
+        success: false,
+        message: "Token pembayaran tidak tersedia, silakan hubungi admin",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Menggunakan transaksi pembayaran sebelumnya",
+      data: {
+        payment: pendingPayment,
+        snapToken: pendingPayment.snapToken,
+        redirectUrl: pendingPayment.snapUrl,
+      },
+    });
+  }
 
       // 10. Menghitung nominal pembayaran
       let amount = 0;
@@ -182,6 +196,7 @@ export class PaymentController {
           amount,
           status: "PENDING",
           snapUrl: transaction.redirectUrl,
+          snapToken: transaction.token,
         })
         .returning();
 

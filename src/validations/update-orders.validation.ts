@@ -18,17 +18,7 @@ export const updateOrderSchema = z.object({
 
     adminNotes: z.string().trim().optional(),
 }).superRefine((data, ctx) => {
-
-    // Jika pesanan diterima
     if (data.status === "WAITING_PAYMENT") {
-        if (data.agreedPrice === undefined) {
-            ctx.addIssue({
-                code: "custom",
-                path: ["agreedPrice"],
-                message: "Harga wajib diisi jika pesanan diterima",
-            });
-        }
-
         if (data.estimatedDays === undefined) {
             ctx.addIssue({
                 code: "custom",
@@ -38,7 +28,6 @@ export const updateOrderSchema = z.object({
         }
     }
 
-    // Jika pesanan ditolak
     if (data.status === "REJECTED") {
         if (!data.adminNotes) {
             ctx.addIssue({

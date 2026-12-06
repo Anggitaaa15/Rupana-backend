@@ -51,6 +51,7 @@ export class OrdersController {
             let productId: number | null = null;
             let categoryId: number;
             let furnitureName: string;
+            let productBasePrice = 0;
 
             let width: number | null = data.width ?? null;
             let height: number | null = data.height ?? null;
@@ -67,12 +68,15 @@ export class OrdersController {
                     .where(eq(productsTable.id, data.productId!))
                     .limit(1);
 
-                if (!product) {
-                    return res.status(404).json({
-                        success: false,
-                        message: "Produk tidak ditemukan",
-                    });
-                }
+                    
+                    if (!product) {
+                        return res.status(404).json({
+                            success: false,
+                            message: "Produk tidak ditemukan",
+                        });
+                    }
+                    
+                    productBasePrice = product.basePrice;
 
                 if (!product.isAvailable) {
                     return res.status(400).json({
@@ -191,7 +195,10 @@ export class OrdersController {
                         color: data.color ?? null,
 
                         quantity: data.quantity,
-                        agreedPrice: 0,
+                        agreedPrice:
+                            data.orderType === "CATALOG"
+                                ? productBasePrice
+                                : 0,
 
                         notes: data.notes?.trim() || null,
 
@@ -581,6 +588,8 @@ export class OrdersController {
     }
 
     // UPDATE ORDER (ADMIN)
+    
+    // UPDATE ORDER (ADMIN)
     static async updateOrders(req: AuthRequest, res: Response) {
         try {
             if (!req.user) {
@@ -638,6 +647,7 @@ export class OrdersController {
                 });
             }
 
+            // Menolak pesanan
             if (data.status === "REJECTED") {
                 const [rejectedOrder] = await db
                     .update(ordersTable)
@@ -656,6 +666,7 @@ export class OrdersController {
                 });
             }
 
+            // Mengambil detail pesanan
             const details = await db
                 .select()
                 .from(orderDetailsTable)
@@ -668,20 +679,54 @@ export class OrdersController {
                 });
             }
 
+            const detail = details[0];
+
+            // Menentukan harga berdasarkan jenis pesanan
+            let agreedPrice: number;
+
+            if (order.orderType === "CATALOG") {
+                // Harga Catalog menggunakan harga yang sudah disimpan.
+                agreedPrice = detail.agreedPrice;
+
+                if (agreedPrice <= 0) {
+                    return res.status(400).json({
+                        success: false,
+                        message: "Harga produk Catalog tidak tersedia",
+                    });
+                }
+            } else {
+                // Harga Custom wajib diisi oleh Admin.
+                if (
+                    data.agreedPrice === undefined ||
+                    data.agreedPrice <= 0
+                ) {
+                    return res.status(400).json({
+                        success: false,
+                        message: "Harga wajib diisi untuk pesanan Custom",
+                    });
+                }
+
+                agreedPrice = data.agreedPrice;
+            }
+
+            // Menghitung total harga dan memperbarui pesanan.
             const result = await db.transaction(async (tx) => {
+                let updatedDetail = detail;
 
-                const detail = details[0];
+                // Harga detail hanya diperbarui untuk pesanan Custom.
+                if (order.orderType === "CUSTOM") {
+                    const [customDetail] = await tx
+                        .update(orderDetailsTable)
+                        .set({
+                            agreedPrice,
+                        })
+                        .where(eq(orderDetailsTable.id, detail.id))
+                        .returning();
 
-                const [updatedDetail] = await tx
-                    .update(orderDetailsTable)
-                    .set({
-                        agreedPrice: data.agreedPrice!,
-                    })
-                    .where(eq(orderDetailsTable.id, detail.id))
-                    .returning();
+                    updatedDetail = customDetail;
+                }
 
-                const totalPrice =
-                    data.agreedPrice! * detail.quantity;
+                const totalPrice = agreedPrice * detail.quantity;
 
                 const [updatedOrder] = await tx
                     .update(ordersTable)

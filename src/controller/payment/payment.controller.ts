@@ -382,6 +382,31 @@ const [pendingPayment] = await db
         });
       }
 
+      // Memastikan pesanan tersedia
+      const [orderData] = await db
+        .select()
+        .from(ordersTable)
+        .where(eq(ordersTable.id, orderId))
+        .limit(1);
+
+      if (!orderData) {
+        return res.status(404).json({
+          success: false,
+          message: "Pesanan tidak ditemukan",
+        });
+      }
+
+      // Memastikan CUSTOMER hanya menyinkronkan pesanan miliknya
+      if (
+        req.user?.role === "CUSTOMER" &&
+        orderData.userId !== req.user.userId
+      ) {
+        return res.status(403).json({
+          success: false,
+          message: "Kamu tidak memiliki akses ke pesanan ini",
+        });
+      }
+
       // Mencari pembayaran terbaru
       const [payment] = await db
         .select()

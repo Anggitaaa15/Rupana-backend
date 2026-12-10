@@ -8,8 +8,8 @@ const router = Router();
 // Menerima notifikasi pembayaran dari Midtrans
 router.post("/notification", PaymentController.handleWebhook);
 
-// Sinkronisasi status pembayaran oleh ADMIN
-router.post("/:orderId/sync", authenticate, authorize("ADMIN"), PaymentController.syncPaymentStatus);
+// Sinkronisasi status pembayaran oleh CUSTOMER dan ADMIN
+router.post("/:orderId/sync", authenticate, authorize("CUSTOMER", "ADMIN"), PaymentController.syncPaymentStatus);
 
 router.post("/:orderId", authenticate, authorize("CUSTOMER"), PaymentController.createPayment);
 
